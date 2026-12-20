@@ -761,17 +761,24 @@
     document.getElementById("foto-next").addEventListener("click", lbNext);
 
     async function enviarPulsoNFC(idRaw) {
-      const id = (idRaw || "").toUpperCase().trim();
-      if (!id) return;
-      const existe = Boolean(cache[id]);
-      await setDoc(docPulso, { id, existe, accion: existe ? "abrir" : "crear_filamento", ts: Date.now(), origen: "celular_escaner" });
-      if (modoSoloEscanerPC) {
-        document.getElementById("pulso-id-txt").innerText = `${id} → Enviado a PC`;
-        renderizar("PULSO");
-      } else {
-        renderizar(id);
-      }
-    }
+  const id = (idRaw || "").toUpperCase().trim();
+  if (!id) return;
+  const existe = Boolean(cache[id]);
+  await setDoc(docPulso, {
+    id,
+    existe,
+    accion: existe ? "abrir" : "crear_filamento",
+    ts: Date.now(),
+    origen: "celular_escaner"
+  });
+  if (modoSoloEscanerPC || modoTelefono === "remoto") {
+    ocultarTodo();
+    document.getElementById("pulso-id-txt").innerText = "Tag: " + id;
+    document.getElementById("vista-pulso-ok").classList.remove("hidden");
+  } else {
+    renderizar(id);
+  }
+}
 
     function abrirMenuEscaneo(id) { idActual = id; const f = cache[id]; if (!f) { renderizar(id); return; } const disp = Math.max(0,(f.inicial||0)-(f.gastado||0)), est = f.estado||"EN_CAJA", alb = obtenerAlbum(f); document.getElementById("sm-id").innerText = id; document.getElementById("sm-titulo").innerText = `${f.material} ${f.color}`; document.getElementById("sm-sub").innerText = `${f.marca||""} · ${disp} g`; const img = document.getElementById("sm-foto"); if (alb.length) { img.src = alb[0].url; img.classList.remove("hidden"); } else img.classList.add("hidden"); const eb = document.getElementById("sm-estado"); eb.innerText = est==="EN_USO"?"🟡 EN USO":est==="PRESTADO"?"🔴 PRESTADO":"🟢 EN CAJA"; eb.className = "inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800"; document.getElementById("modal-scan-menu").classList.remove("hidden"); }
     document.getElementById("sm-cerrar").addEventListener("click", () => document.getElementById("modal-scan-menu").classList.add("hidden"));
@@ -1160,15 +1167,17 @@
     onSnapshot(colZonas, snap => { if(!snap.empty)zonasCache=snap.docs.map(d=>({_id:d.id,...d.data()})); if(idActual==="MAPA")renderizarMapa(); });
     onSnapshot(query(colHistorial,orderBy("ts","desc"),limit(60)), snap => { historialCache=snap.docs.map(d=>({_id:d.id,...d.data()})); if(idActual==="HISTORIAL")renderizarHistorial(); });
 
-    onSnapshot(docPulso, snap => {
+    onSnapshot(docPulso, (snap) => {
       if (!snap.exists()) return;
-      const d = snap.data();
-      document.getElementById("nfc-ultimo-txt").innerText = `Último pulso: ${d.id} · ${new Date(d.ts||Date.now()).toLocaleTimeString()}`;
-      if (!d.ts || d.ts <= ultimoTs) return;
-      ultimoTs = d.ts;
-      if (modoReceptorPC && d.id) {
-        if (cache[d.id]) abrirMenuEscaneo(d.id);
-        else { idActual = d.id; abrirEditorFilamento(d.id, "crear"); }
+      const data = snap.data();
+      document.getElementById("nfc-ultimo-txt").innerText =
+        `Último pulso: ${data.id} · ${new Date(data.ts || Date.now()).toLocaleTimeString()}`;
+
+      if (!modoReceptorPC) return;
+      if (data.ts && data.ts > ultimoTs && data.id) {
+        ultimoTs = data.ts;
+        toast(`📡 Escaneo recibido: ${data.id}`);
+        renderizar(data.id);
       }
     });
 
@@ -1184,14 +1193,17 @@
         return;
       }
 
-      if (tieneIdEnUrl && (forzarRemotoUrl || (modoTelefono === "remoto" && !autoScanPC)) && !pulsoEnviadoCarga) {
-        pulsoEnviadoCarga = true;
-        const idScan = (tipoParam === "caja" && cajaParam) ? cajaParam : idActual;
-        await enviarPulsoNFC(idScan);
-        return;
-      }
+      const esVistaMenu = [
+        "DASH","ENVIVO","VITRINA","CAJAS","MAPA","CAJA1","BODEGA",
+        "VENTAS","CATALOGO","TARJETAS","GRAFICAS","COMPRAS",
+        "AUDITORIA","HISTORIAL","CALC","ESCANER","AJUSTES","PULSO"
+      ].includes(idActual);
 
-      renderizar(idActual);
+      if (!esVistaMenu && modoTelefono === "remoto" && params.get("id")) {
+        await enviarPulsoNFC(idActual);
+      } else {
+        renderizar(idActual);
+      }
     })();
   </script>
 </body>
