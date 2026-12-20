@@ -1157,6 +1157,7 @@
     window.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();abrirCmd();}if(e.key==="Escape"){cmdModal.classList.add("hidden");document.getElementById("modal-foto").classList.add("hidden");}if(!document.getElementById("modal-foto").classList.contains("hidden")){if(e.key==="ArrowLeft")lbPrev();if(e.key==="ArrowRight")lbNext();}});
 
     // SNAPSHOTS
+    let ultimoPulsoProcesado = "";
     aplicarConfigUI(); actualizarBotonesModo(); sincronizarBasePublicaInput();
     onSnapshot(docConfig, snap => { if (snap.exists()) { cfg = { ...defaultCfg, ...snap.data() }; aplicarConfigUI(); sincronizarBasePublicaInput(); if (idActual==="AJUSTES") renderizarAjustes(); } });
     onSnapshot(colCajas, snap => { cajasCache={}; snap.forEach(d=>cajasCache[d.id]=d.data()); if(!cajasCache.CAJA1)cajasCache.CAJA1={nombre:"Caja 1: Filamentos",tipo:"FILAMENTOS"}; if(idActual==="CAJAS")renderizarCajas(); });
@@ -1169,16 +1170,23 @@
 
     onSnapshot(docPulso, (snap) => {
       if (!snap.exists()) return;
-      const data = snap.data();
-      document.getElementById("nfc-ultimo-txt").innerText =
-        `Último pulso: ${data.id} · ${new Date(data.ts || Date.now()).toLocaleTimeString()}`;
+      const data = snap.data() || {};
+      const id = String(data.id || "").toUpperCase().trim();
+      const marca = String(data.pulseId || data.ts || "");
 
-      if (!modoReceptorPC) return;
-      if (data.ts && data.ts > ultimoTs && data.id) {
-        ultimoTs = data.ts;
-        toast(`📡 Escaneo recibido: ${data.id}`);
-        renderizar(data.id);
+      const txtEl = document.getElementById("nfc-ultimo-txt");
+      if (txtEl && id) {
+        const hora = new Date(data.ts || Date.now()).toLocaleTimeString();
+        txtEl.innerText = `Último pulso: ${id} · ${hora}`;
       }
+
+      if (!modoReceptorPC || !id || !marca) return;
+      if (marca === ultimoPulsoProcesado) return;
+      ultimoPulsoProcesado = marca;
+
+      document.getElementById("modal-scan-menu")?.classList.add("hidden");
+      toast(`📡 Escaneo recibido: ${id}`);
+      renderizar(id);
     });
 
     (async () => {
@@ -1199,7 +1207,7 @@
         "AUDITORIA","HISTORIAL","CALC","ESCANER","AJUSTES","PULSO"
       ].includes(idActual);
 
-      if (!esVistaMenu && modoTelefono === "remoto" && params.get("id")) {
+      if (!esVistaMenu && (modoTelefono === "remoto" || modoSoloEscanerPC) && params.get("id")) {
         await enviarPulsoNFC(idActual);
       } else {
         renderizar(idActual);
