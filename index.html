@@ -761,24 +761,24 @@
     document.getElementById("foto-next").addEventListener("click", lbNext);
 
     async function enviarPulsoNFC(idRaw) {
-  const id = (idRaw || "").toUpperCase().trim();
-  if (!id) return;
-  const existe = Boolean(cache[id]);
-  await setDoc(docPulso, {
-    id,
-    existe,
-    accion: existe ? "abrir" : "crear_filamento",
-    ts: Date.now(),
-    origen: "celular_escaner"
-  });
-  if (modoSoloEscanerPC || modoTelefono === "remoto") {
-    ocultarTodo();
-    document.getElementById("pulso-id-txt").innerText = "Tag: " + id;
-    document.getElementById("vista-pulso-ok").classList.remove("hidden");
-  } else {
-    renderizar(id);
-  }
-}
+      const id = String(idRaw || "").toUpperCase().trim();
+      if (!id) return;
+      const existe = Boolean(cache && cache[id]);
+      await setDoc(docPulso, {
+        id,
+        existe,
+        accion: existe ? "abrir" : "crear_filamento",
+        ts: Date.now(),
+        origen: "celular_escaner"
+      });
+      if (modoSoloEscanerPC || modoTelefono === "remoto") {
+        ocultarTodo();
+        document.getElementById("pulso-id-txt").innerText = "Tag: " + id;
+        document.getElementById("vista-pulso-ok").classList.remove("hidden");
+      } else {
+        renderizar(id);
+      }
+    }
 
     function abrirMenuEscaneo(id) { idActual = id; const f = cache[id]; if (!f) { renderizar(id); return; } const disp = Math.max(0,(f.inicial||0)-(f.gastado||0)), est = f.estado||"EN_CAJA", alb = obtenerAlbum(f); document.getElementById("sm-id").innerText = id; document.getElementById("sm-titulo").innerText = `${f.material} ${f.color}`; document.getElementById("sm-sub").innerText = `${f.marca||""} · ${disp} g`; const img = document.getElementById("sm-foto"); if (alb.length) { img.src = alb[0].url; img.classList.remove("hidden"); } else img.classList.add("hidden"); const eb = document.getElementById("sm-estado"); eb.innerText = est==="EN_USO"?"🟡 EN USO":est==="PRESTADO"?"🔴 PRESTADO":"🟢 EN CAJA"; eb.className = "inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-800"; document.getElementById("modal-scan-menu").classList.remove("hidden"); }
     document.getElementById("sm-cerrar").addEventListener("click", () => document.getElementById("modal-scan-menu").classList.add("hidden"));
@@ -1170,23 +1170,23 @@
 
     onSnapshot(docPulso, (snap) => {
       if (!snap.exists()) return;
-      const data = snap.data() || {};
+      const data = snap.data();
       const id = String(data.id || "").toUpperCase().trim();
-      const marca = String(data.pulseId || data.ts || "");
+      if (!id) return;
 
       const txtEl = document.getElementById("nfc-ultimo-txt");
-      if (txtEl && id) {
-        const hora = new Date(data.ts || Date.now()).toLocaleTimeString();
-        txtEl.innerText = `Último pulso: ${id} · ${hora}`;
+      if (txtEl) {
+        txtEl.innerText = `Último pulso: ${id} · ${new Date(data.ts || Date.now()).toLocaleTimeString()}`;
       }
 
-      if (!modoReceptorPC || !id || !marca) return;
-      if (marca === ultimoPulsoProcesado) return;
-      ultimoPulsoProcesado = marca;
-
-      document.getElementById("modal-scan-menu")?.classList.add("hidden");
-      toast(`📡 Escaneo recibido: ${id}`);
-      renderizar(id);
+      if (!modoReceptorPC) return;
+      if (data.ts && data.ts > ultimoTs) {
+        ultimoTs = data.ts;
+        document.getElementById("modal-scan-menu")?.classList.add("hidden");
+        document.getElementById("modal-cmd")?.classList.add("hidden");
+        toast(`📡 Escaneo recibido: ${id}`);
+        renderizar(id);
+      }
     });
 
     (async () => {
@@ -1194,7 +1194,10 @@
         const nombreParam = (params.get("nombre") || "").trim();
         const catParam = (params.get("cat") || "GENERAL").toUpperCase();
         if (!cajasCache[cajaParam]) {
-          await setDoc(doc(db, "cajas", cajaParam), { nombre: nombreParam || cajaParam, tipo: catParam });
+          await setDoc(doc(db, "cajas", cajaParam), {
+            nombre: nombreParam || cajaParam,
+            tipo: catParam
+          });
         }
         cajaFiltro = cajaParam;
         renderizar("CAJA1");
@@ -1202,9 +1205,9 @@
       }
 
       const esVistaMenu = [
-        "DASH","ENVIVO","VITRINA","CAJAS","MAPA","CAJA1","BODEGA",
-        "VENTAS","CATALOGO","TARJETAS","GRAFICAS","COMPRAS",
-        "AUDITORIA","HISTORIAL","CALC","ESCANER","AJUSTES","PULSO"
+        "DASH", "ENVIVO", "VITRINA", "CAJAS", "MAPA", "CAJA1", "BODEGA",
+        "VENTAS", "CATALOGO", "TARJETAS", "GRAFICAS", "COMPRAS",
+        "AUDITORIA", "HISTORIAL", "CALC", "ESCANER", "AJUSTES", "PULSO"
       ].includes(idActual);
 
       if (!esVistaMenu && (modoTelefono === "remoto" || modoSoloEscanerPC) && params.get("id")) {
